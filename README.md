@@ -1,17 +1,69 @@
 # Voice Isolation Bench
 
-Run one recording through **RNNoise**, **Krisp** and **Arctan Eigen**. Then listen to each result side by side and see how much latency each one adds.
+Run one recording through **RNNoise**, **Krisp** and **Arctan Eigen**, then A/B the results side by side and score how much of the background each one removed.
 
-![Voice Isolation Bench: the same 19-second clip processed by RNNoise, Krisp and Arctan Eigen, with waveforms and a latency breakdown](docs/screenshot.png)
+![Voice Isolation Bench: the same 19-second clip processed by RNNoise, Krisp and Arctan Eigen, lined up for A/B listening](docs/screenshot.png)
 
 Noise suppression and voice isolation are different jobs. A noise suppressor removes hums, fans and keyboard clicks. A voice isolator also removes *other people talking*, so it keeps only the speaker in front of the mic. This app puts an open-source noise suppressor next to two voice-isolation products, all on the same input. That makes the difference easy to hear.
+
+## Results on a test clip
+
+`samples/office-call-test.wav` is a 19-second scripted office call. One person talks to the mic, a second person talks in the background, and there is noise underneath. The three parts are in [`samples/stems/`](samples/stems/), and the clip is exactly their sum, so each tool's output can be scored against the clean voice.
+
+### Listen
+
+The four 16 kHz tracks from one run, the same ones the app plays:
+
+[Original](samples/results/original.wav?raw=true) · [RNNoise](samples/results/rnnoise.wav?raw=true) · [Krisp](samples/results/krisp.wav?raw=true) · [Arctan Eigen](samples/results/arctan.wav?raw=true)
+
+The quickest A/B is in the app: drop in the clip, run all three, and press <kbd>1</kbd>–<kbd>4</kbd> mid-sentence to switch tracks without losing your place.
+
+![Spectrograms of the original clip and the three cleaned versions](docs/spectrograms.png)
+
+### How much each one removed
+
+Scored by [`scripts/score_isolation.py`](scripts/score_isolation.py) against the clip's separate parts:
+
+| | Background voice left | Noise left | Main voice kept | Match to clean voice (SI-SDR) |
+| --- | ---: | ---: | ---: | ---: |
+| Original (no processing) | 0.0 dB | 0.0 dB | 0.0 dB | 11.6 dB |
+| RNNoise | −44.3 dB | −43.1 dB | −0.7 dB | 12.1 dB |
+| Krisp (`VIVA-pro`) | −55.9 dB | −51.5 dB | −0.6 dB | 16.4 dB |
+| Arctan Eigen | −29.1 dB | −21.2 dB | −6.0 dB | 11.5 dB |
+
+"Left" columns: lower is better. "Main voice kept": closer to 0 dB is better. SI-SDR: higher is better.
+
+### Speed, with the network split out
+
+RNNoise and Arctan ran on the laptop, while Krisp ran in Krisp's cloud. A single "latency" number would mix model time with network time, so the two are kept apart here:
+
+| | Where it ran | Processing per frame (median / p95) | Network round trip (median) | Signal delay |
+| --- | --- | ---: | ---: | ---: |
+| RNNoise | This Mac (M3), 48 kHz, 10 ms frames | 0.51 / 0.88 ms | none, local | 20 ms |
+| Arctan Eigen | This Mac, in Docker under x86 emulation, 16 kHz, 10 ms frames | 0.51 / 0.78 ms | none, local | 10 ms |
+| Krisp | Krisp's cloud API, 32 kHz, 30 ms frames | too small to measure over this link | 264 ms (a bare ping took 278 ms) | 15 ms |
+
+- **Signal delay** is measured from the audio itself (how far the output lags the input), so it is the one number that compares all three directly. Krisp's 15 ms matches its published 15 ms algorithmic latency.
+- **Krisp's processing time** is its round trip minus a bare WebSocket ping on the same connection. Here the audio came back about as fast as the ping, so Krisp's own share was lost in network jitter. The round trip depends on your distance to Krisp's servers, not on the model.
+- **Running Krisp on your own machine:** Krisp also ships SDKs that run on-device or on your own servers ([Krisp Developers](https://developers.krisp.ai/)), which takes the network out entirely. This bench only uses the cloud API.
+- Arctan ran under x86 emulation in Docker, which slows its timings but doesn't change its audio.
+
+All of this comes from one short scripted clip, on an Apple M3, in December 2026. Run your own audio through it before you draw conclusions.
+
+### Score your own run of the clip
+
+```bash
+uv run python scripts/score_isolation.py runs/<id>
+```
+
+It prints the isolation table and writes `runs/<id>/isolation_scores.json`. It only works on runs made from `samples/office-call-test.wav`, because it needs the clip's separate parts.
 
 ## Features
 
 - **Drop a file or record from the mic.** WAV, MP3, M4A, WebM and video files all work. The browser's own noise suppression, echo cancellation and auto gain are switched off while recording, so the tools get the raw input.
 - **A/B playback.** One transport for four tracks (original plus three tools). Press <kbd>1</kbd>–<kbd>4</kbd> to switch tracks without losing your place. <kbd>Space</kbd> plays and pauses.
 - **Waveform and spectrogram views** for every track.
-- **Latency, measured the same way for each tool**: added time per frame (median and 95th percentile), signal delay, whole-clip time and setup cost. Krisp runs in the cloud, so its time is split into Krisp's own processing and the network trip.
+- **Latency, with network kept apart from processing**: time per frame (median and 95th percentile), signal delay, whole-clip time and setup cost. Krisp runs in the cloud, so its round trip is split into Krisp's own processing and the network trip.
 - **Every run is saved** to `runs/<id>/`: the converted input, each tool's WAV, spectrograms and `results.json`.
 - **A scripted test clip with its separate parts**, plus a script that scores how much of the background voice and noise each tool removed.
 
@@ -74,47 +126,6 @@ RNNoise and Arctan never run at the same time, so they don't compete for CPU. Kr
 
 Every track is played back at 16 kHz, the rate speech-to-text models take in. That way the listening test compares how well each tool isolated the voice, not the bandwidth of its output file. RNNoise still processes at 48 kHz, and its full-rate output is kept as `rnnoise.wav` next to the 16 kHz `rnnoise_play.wav`.
 
-## Results on the sample clip
-
-`samples/office-call-test.wav` is a 19-second scripted office call. One person talks to the mic, a second person talks in the background, and there is noise underneath. The three parts are in [`samples/stems/`](samples/stems/), and the clip is exactly their sum, so each tool's output can be scored against the clean voice.
-
-![Spectrograms of the original clip and the three cleaned versions](docs/spectrograms.png)
-
-**Isolation**, from `scripts/score_isolation.py`:
-
-| | Background voice left | Noise left | Main voice kept | Match to clean voice (SI-SDR) |
-| --- | ---: | ---: | ---: | ---: |
-| Original (no processing) | 0.0 dB | 0.0 dB | 0.0 dB | 11.6 dB |
-| RNNoise | −44.3 dB | −43.1 dB | −0.7 dB | 12.1 dB |
-| Krisp (`VIVA-pro`) | −55.9 dB | −51.5 dB | −0.6 dB | 16.4 dB |
-| Arctan Eigen | −29.1 dB | −21.2 dB | −6.0 dB | 11.5 dB |
-
-"Left" columns: lower is better. "Main voice kept": closer to 0 dB is better. SI-SDR: higher is better.
-
-**Speed**, as shown in the app:
-
-| | Added latency per frame (median / p95) | Signal delay | Whole clip | Setup | Format |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| RNNoise | 0.51 / 0.88 ms compute | 20 ms | 1.2 s (16× real time) | 7 ms | 48 kHz / 10 ms |
-| Krisp | 264 / 440 ms round trip | 15 ms | streamed live | 2.5 s | 32 kHz / 30 ms |
-| Arctan Eigen | 0.51 / 0.78 ms compute (x86 emulation) | 10 ms | 1.5 s (13× real time) | 2.8 s | 16 kHz / 10 ms |
-
-Read these numbers with care:
-
-- They come from one short scripted clip, on an Apple M3, in December 2026.
-- Krisp's round trip is almost all network. A bare ping to Krisp took 278 ms from where I ran this, so Krisp's own processing was too small to measure over that connection. Krisp's published figure is 15 ms of algorithmic latency.
-- Arctan ran under x86 emulation in Docker, which affects its timings but not its audio.
-
-Run your own audio through it before you draw conclusions.
-
-To score a run of the sample clip yourself:
-
-```bash
-uv run python scripts/score_isolation.py runs/<id>
-```
-
-It prints the table above and writes `runs/<id>/isolation_scores.json`. It only works on runs made from `samples/office-call-test.wav`, because it needs the clip's separate parts.
-
 ## What a run saves
 
 ```
@@ -164,7 +175,8 @@ Uploads are capped at 200 MB and 10 minutes of audio, and must be a plain audio 
 ├── static/                     # the page: index.html, app.js, style.css, logos
 ├── samples/
 │   ├── office-call-test.wav    # 19 s test clip
-│   └── stems/                  # its parts: main.wav, background.wav, noise.wav
+│   ├── stems/                  # its parts: main.wav, background.wav, noise.wav
+│   └── results/                # each tool's 16 kHz output from one run, for listening
 └── scripts/score_isolation.py  # scores a run of the sample clip against its parts
 ```
 

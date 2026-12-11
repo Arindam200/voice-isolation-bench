@@ -452,11 +452,9 @@ async function runOne(id) {
     setStatus(id, data.error || "Failed", "err");
   } else {
     t.metrics = data;
-    const lat = data.frame_latency_ms, srv = data.server_latency_ms;
-    const done = srv
-      ? (srv.p50 >= 1 ? `Done · ${fmtMs(srv.p50)} on Krisp` : `Done · ${fmtMs(lat.p50)} round trip`)
-      : lat ? `Done · ${fmtMs(lat.p50)} per frame` : "Done";
-    setStatus(id, done, "done");
+    // No timing here: a cloud round trip next to local compute time reads as apples to oranges.
+    // The Speed section splits network from processing.
+    setStatus(id, "Done", "done");
     await loadTrackAudio(id, data.audio_url, data.spectrogram_url);
   }
   renderSpeed();
