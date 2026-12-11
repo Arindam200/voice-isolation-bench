@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Isolation Bench</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23f4f4f5'/%3E%3Cpath d='M3.5 8h1M6 5.5v5M8.5 3.5v9M11 6v4M13 7.5v1' stroke='%2309090b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.5 8h1M6 5.5v5M8.5 3.5v9M11 6v4M13 7.5v1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+      </span>
+      <span class="brand-name">Voice Isolation Bench</span>
+    </div>
+    <div class="topbar-meta">
+      <span id="ready-count"></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span>Playback at 16 kHz</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">Voice isolation, side by side</p>
+    <h1>One recording, three tools.</h1>
+    <p class="lede">Send the same clip through RNNoise, Krisp and Arctan Eigen. Then listen to each result and see how much time each one adds.</p>
+  </section>
+
+  <div class="lineup" id="lineup" aria-label="The three tools"></div>
+
+  <section class="section" aria-labelledby="h-input">
+    <div class="section-head">
+      <div class="section-title"><span class="num">01</span><h2 id="h-input">Recording</h2></div>
+    </div>
+    <div class="surface source">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="audio/*,video/*" hidden>
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        </span>
+        <span class="drop-text">
+          <strong>Drop an audio file here</strong>
+          <span>or click to choose one. WAV, MP3, M4A and WebM all work.</span>
+        </span>
+      </label>
+      <div class="rec">
+        <button type="button" id="rec-btn" class="btn rec-btn"><span class="dot"></span><span id="rec-label">Record from microphone</span></button>
+        <div class="meter" aria-hidden="true"><div id="meter-fill"></div></div>
+        <span class="hint" id="rec-hint">Recorded raw: the browser's noise suppression, echo cancellation and auto gain are switched off.</span>
+      </div>
+    </div>
+    <div class="loaded" id="loaded" hidden>
+      <span class="file-icon" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8h1M5 5.5v5M7.5 3v10M10 5v6M12.5 7v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+      </span>
+      <div class="loaded-info">
+        <strong id="loaded-name"></strong>
+        <span id="loaded-meta"></span>
+      </div>
+      <div class="loaded-actions">
+        <button type="button" class="btn ghost" id="clear">Clear</button>
+        <button type="button" class="btn primary" id="run-all">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+          Run all three
+        </button>
+      </div>
+    </div>
+    <p class="error" id="input-error" role="alert" hidden></p>
+  </section>
+
+  <section class="section" aria-labelledby="h-listen">
+    <div class="section-head">
+      <div class="section-title"><span class="num">02</span><h2 id="h-listen">Listen</h2></div>
+      <div class="transport">
+        <button type="button" class="btn play" id="play" aria-label="Play" disabled>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path id="play-icon" d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+        </button>
+        <span class="time" id="time">0:00 / 0:00</span>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" data-view="wave" class="on">Waveform</button>
+          <button type="button" data-view="spec">Spectrogram</button>
+        </div>
+      </div>
+    </div>
+    <div class="surface lanes">
+      <div class="ruler-row" aria-hidden="true"><span></span><div class="ruler" id="ruler"></div><span></span></div>
+      <div class="tracks" id="tracks"></div>
+      <p class="hint keys">Every track plays at 16 kHz, the rate speech-to-text models take in. Switching tracks keeps your place, so you can A/B mid-sentence. <span class="keys-list"><kbd>1</kbd>–<kbd>4</kbd> switch track <kbd>Space</kbd> play or pause</span></p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-speed">
+    <div class="section-head">
+      <div class="section-title"><span class="num">03</span><h2 id="h-speed">Speed</h2></div>
+    </div>
+    <div class="surface speed">
+      <div id="speed-empty" class="empty">Run the comparison to see timings.</div>
+      <div id="speed" hidden>
+        <div class="bars" id="bars"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col" class="num" title="Time for one frame of audio to come back cleaned">Added latency per frame<small>median / 95th percentile</small></th>
+                <th scope="col" class="num" title="How far the output audio lags the input, measured by cross-correlation">Signal delay<small>estimated</small></th>
+                <th scope="col" class="num">Whole clip<small>how it ran</small></th>
+                <th scope="col" class="num">Setup<small>before first frame</small></th>
+                <th scope="col" class="num">Format<small>rate / frame</small></th>
+              </tr>
+            </thead>
+            <tbody id="speed-body"></tbody>
+          </table>
+        </div>
+        <ul class="notes" id="notes"></ul>
+        <p class="hint" id="folder"></p>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[project]
+name = "voice-isolation-compare"
+version = "0.1.0"
+description = "Run one recording through RNNoise, Krisp and Arctan Eigen, then compare how each isolates the voice and how much latency it adds."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.165.2",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "pyrnnoise>=0.4.6",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
+    "websockets>=17.4",
+]

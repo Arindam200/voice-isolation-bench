@@ -1,0 +1,4 @@
+# arctan-vi ships Linux x86-64 and Windows wheels only, so on macOS the
+# Arctan Eigen worker runs in this image. The worker script is mounted at run time.
+FROM --platform=linux/amd64 python:3.12-slim
+RUN pip install --no-cache-dir arctan-vi
