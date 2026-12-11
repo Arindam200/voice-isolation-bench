@@ -13,9 +13,11 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from providers import arctan_provider, krisp_provider, rnnoise_provider
@@ -30,6 +32,14 @@ MAX_SECONDS = 10 * 60
 # Every track is played back at the rate speech-to-text models take in, so a listener
 # compares how well each tool isolated the voice, not how bright its output file is.
 PLAYBACK_RATE = 16000
+# Containers an upload may be in (as ffprobe names them). Anything else is refused: playlist
+# formats such as HLS or ffconcat make ffmpeg open other files or URLs named inside them.
+UPLOAD_FORMATS = {
+    "wav", "w64", "mp3", "mov", "mp4", "m4a", "matroska", "webm", "ogg", "flac",
+    "aac", "aiff", "caf", "amr", "au", "avi", "asf",
+}
+FFMPEG_TIMEOUT = 300
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 PROVIDERS = {
     "rnnoise": {
@@ -61,6 +71,20 @@ local_cpu = asyncio.Lock()  # RNNoise and Arctan never overlap, so they don't st
 
 
 @app.middleware("http")
+async def local_only(request, call_next):
+    # The server spends your API credits, so it only answers requests addressed to this
+    # machine (stops DNS rebinding) and refuses POSTs sent from another site's page (CSRF).
+    allowed = LOCAL_HOSTS | {h.strip().lower() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()}
+    host = request.headers.get("host", "")
+    if urlsplit("//" + host).hostname not in allowed:
+        return JSONResponse({"detail": f"Host {host!r} not allowed. Add it to ALLOWED_HOSTS."}, status_code=403)
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin and urlsplit(origin).netloc != host:
+        return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def revalidate_page_assets(request, call_next):
     # The page's own HTML, CSS and JS are always revalidated, so edits show up on reload.
     response = await call_next(request)
@@ -87,13 +111,28 @@ def _job_dir(job_id: str) -> Path:
 
 
 def _ffmpeg(*args: str) -> None:
-    done = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
+    done = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", *args],
+        capture_output=True, text=True, timeout=FFMPEG_TIMEOUT,
+    )
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[-300:] or "ffmpeg failed")
 
 
+def _check_upload(src: Path) -> None:
+    """Refuse anything that isn't a plain audio or video container."""
+    done = subprocess.run(
+        ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries", "format=format_name",
+         "-of", "default=nw=1:nk=1", str(src)],
+        capture_output=True, text=True, timeout=60,
+    )
+    names = set(done.stdout.strip().split(","))
+    if done.returncode != 0 or not names & UPLOAD_FORMATS:
+        raise RuntimeError("not an audio or video file this app accepts")
+
+
 def _to_wav(src: Path, dst: Path, rate: int) -> None:
-    _ffmpeg("-i", str(src), "-vn", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", str(dst))
+    _ffmpeg("-protocol_whitelist", "file", "-i", str(src), "-vn", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", str(dst))
 
 
 def _spectrogram(wav: Path, png: Path) -> None:
@@ -126,6 +165,7 @@ async def create_job(file: UploadFile) -> dict:
             fh.write(chunk)
 
     def prepare() -> float:
+        _check_upload(upload)
         _to_wav(upload, job / "in48k.wav", 48000)
         samples, rate = read_wav(job / "in48k.wav")
         seconds = len(samples) / rate

@@ -54,6 +54,7 @@ The cards at the top show which tools are ready and why the others are not. Keys
 | `KRISP_MODEL` | No | `VIVA-pro` (default, 32 kHz) or `VIVA-tel` (16 kHz) |
 | `ARCTAN_SAMPLE_RATE` | No | Rate the Arctan input is converted to. Default `16000` |
 | `KRISP_TOKEN_URL`, `KRISP_WS_URL` | No | Override Krisp's session-token and streaming endpoints |
+| `ALLOWED_HOSTS` | No | Extra host names the server answers to, comma-separated, for opening it from another machine (with `--host 0.0.0.0`). By default it only answers `localhost` |
 
 ### Arctan on macOS
 
@@ -146,7 +147,7 @@ JOB=$(curl -s -F file=@samples/office-call-test.wav localhost:8791/api/jobs | py
 curl -s -X POST localhost:8791/api/jobs/$JOB/run/rnnoise | python3 -m json.tool
 ```
 
-Uploads are capped at 200 MB and 10 minutes of audio.
+Uploads are capped at 200 MB and 10 minutes of audio, and must be a plain audio or video container (WAV, MP3, MP4/M4A, WebM/MKV, Ogg, FLAC, AAC, AIFF and a few more). Playlist formats such as HLS are refused. The server only answers requests addressed to `localhost`, and refuses POSTs sent from other websites, so a page open in your browser can't spend your API credits.
 
 ## Project layout
 
